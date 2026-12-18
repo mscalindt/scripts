@@ -23,8 +23,8 @@
 
 `ytd`: Download a YouTube video to archive it, according to the philosophy of
 `yt_a` and `yt_v` (options exist, though). Battle-tested on 500+ videos, incl.
-shorts and livestreams. Uses and expects in $PATH `ffmpeg_merge`, `yt_a`,
-`yt_s`, and `yt_v`.
+shorts, livestreams, and equirectangular (360) videos. Uses and expects in
+$PATH `ffmpeg_merge`, `yt_a`, `yt_s`, and `yt_v`.
 
 ## License
 
