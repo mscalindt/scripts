@@ -11,13 +11,14 @@ ffmpeg_merge() (
 $1 -> (video) input
 $2 -> (audio) input
 $3 -> (subtitles) input
-$4 -> fname
-$5 *d* -> `-loglevel debug`
-$5 *m* -> dont keep mtime
-$5 *n* -> keep mtime of input 2
-$5 *s* -> pass `-c:s mov_text`
-$5 *t* -> no cleanup/move (only on success)
-$5 *u* -> work in current dir
+$4 -> (image) input
+$5 -> fname
+$6 *d* -> `-loglevel debug`
+$6 *m* -> dont keep mtime
+$6 *n* -> keep mtime of input 2
+$6 *s* -> pass `-c:s mov_text`
+$6 *t* -> no cleanup/move (only on success)
+$6 *u* -> work in current dir
 '
 
             rm -rf "$ODIR"
@@ -39,77 +40,97 @@ $5 *u* -> work in current dir
     IN="$1"
     IN2="$2"
     IN3="$3"
-    FNAME="$4"
-    OPTS="$5"
-    DIR=$(cd -Pe "$PWD" && printf "%s" "$PWD.")
-    DIR="${DIR%.}"
+    IN4="$4"
+    FNAME="$5"
+    OPTS="$6"
+    # $DIR/$PWD is intentionally not resolved so far; can be logical.
+    DIR="${PWD%/}" && [ -e "$DIR" ] || DIR=/
 
     case "$OPTS" in
-        *u*) _ODIR="$DIR"/.ffmpeg_merge ;;
-        *) _ODIR="${TMPDIR:-/tmp}"/.ffmpeg_merge ;;
+        *u*) ODIR="$DIR"/.ffmpeg_merge ;;
+        *) ODIR="${TMPDIR:-/tmp}"/.ffmpeg_merge ;;
     esac
 
-    if [ -e "$_ODIR" ]; then
-        printf "%s" "Sweetie, '$_ODIR' already exists... Shall I delete it? [y/N] "
+    if [ -e "$ODIR" ]; then
+        printf "%s" "Sweetie, '$ODIR' already exists... Shall I delete it? [y/N] "
 
         read -r _action; [ "$_action" ] || _action=N
         case "$_action" in
-            [Yy]*) ODIR="$_ODIR" ;;
+            [Yy]*) ;;
             *) printf "%s\n" 'Sweetheart... wise choice! Deal with it.'; exit 1 ;;
         esac
-    else
-        ODIR="$_ODIR"
     fi
 
-    [ "$IN" ] || { printf "%s\n" 'No first input file specified.'; exit 2; }
-    [ -e "$IN" ] || { printf "%s\n" 'Bad first input. (ENOENT)'; exit 2; }
-    [ ! -d "$IN" ] || { printf "%s\n" 'Bad first input. (EISDIR)'; exit 2; }
+    # assert args combo is supported
+    if [ "$IN" ]; then
+        if [ "$IN4" ]; then
+            printf "%s\n" 'Bad input arguments (unexpected input 4).'; exit 2
+        fi
 
-    case "$IN" in
-        */*)
-            IN="$(realpath -- "$IN" && printf "%s" .)"
-            IN="${IN%?.}"
+        if [ ! "$IN2" ] && [ ! "$IN3" ]; then
+            printf "%s\n" 'Bad input arguments (expected input 2 or 3).'; exit 2
+        fi
+    elif [ "$IN2" ]; then
+       if [ "$IN3" ]; then
+            printf "%s\n" 'Bad input arguments (unexpected input 3).'; exit 2
+       fi
 
-            # assert $IN has extension or prompt for the format
-            # input files dont need specification, but output files do
-            case "$IN" in
-                *.?? | *.??? | *.????)
-                    FMT="${IN##*.}"
-                ;;
-                *)
-                    printf "%s%s" \
-                        'Honey, please tell me the output file format ' \
-                        'in ffmpeg notation: '
+       if [ ! "$IN4" ]; then
+            printf "%s\n" 'Bad input arguments (expected input 4).'; exit 2
+       fi
+    else
+        printf "%s\n" 'Bad input arguments (nothing to merge).'; exit 2
+    fi
 
-                    read -r FMT
-                    if [ ! "$FMT" ]; then
-                        printf "%s\n" 'No format specified.'; exit 2
-                    fi
-                ;;
+    set --; for input in "$IN" "$IN2" "$IN3" "$IN4"; do
+        [ "$input" ] || { set -- "$@" ''; continue; }
+
+        [ -e "$input" ] || { printf "%s\n" "Bad input $(($# + 1)). (ENOENT)"; exit 2; }
+        [ ! -d "$input" ] || { printf "%s\n" "Bad input $(($# + 1)). (EISDIR)"; exit 2; }
+
+        input=$(realpath -- "$input" && printf "%s" .)
+        input="${input%?.}"
+
+        [ -e "$input" ] || { printf "%s\n" 'Input $(($# + 1)) resolution error. (ENOENT)'; exit 1; }
+
+        set -- "$@" "$input"
+    done
+
+    # $IN (whatever it is) acts as authoritative input at all times.
+    # $DIR is used to move the result, so match input location.
+    # unset inputs that were moved to $IN
+    IN="$1" && [ "$IN" ] || IN="$2"
+    IN2="$2" && [ ! "$IN4" ] || IN2=
+    IN3="$3"
+    IN4="$4"
+    DIR="${IN%/*}"
+
+    # (BEST EFFORT) swap logic
+    case "${IN##*.}.${IN2##*.}" in
+        'm4a.mp4')
+            printf "%s" 'I think we should swap $1/$2, honey? [Y/n] '
+
+            read -r _action; [ "$_action" ] || _action=Y
+            case "$_action" in
+                [Yy]*) set -- "$IN2" "$IN"; IN="$1"; IN2="$2"; DIR="${IN%/*}" ;;
             esac
+        ;;
+    esac
 
-            DIR="${IN%/*}"
+    # assert $IN has extension or prompt for the format
+    # input files dont need specification, but output files do
+    case "$IN" in
+        *.?? | *.??? | *.????)
+            FMT="${IN##*.}"
         ;;
         *)
-            # assert $IN has extension or prompt for the format
-            # input files dont need specification, but output files do
-            case "$IN" in
-                *.?? | *.??? | *.????)
-                    FMT="${IN##*.}"
-                ;;
-                *)
-                    printf "%s%s" \
-                        'Honey, please tell me the output file format ' \
-                        'in ffmpeg notation: '
+            printf "%s%s" \
+                'Honey, please tell me the output file format in ffmpeg notation: '
 
-                    read -r FMT
-                    if [ ! "$FMT" ]; then
-                        printf "%s\n" 'No format specified.'; exit 2
-                    fi
-                ;;
-            esac
-
-            IN="$DIR"/"$IN"
+            read -r FMT
+            if [ ! "$FMT" ]; then
+                printf "%s\n" 'No format specified.'; exit 2
+            fi
         ;;
     esac
 
@@ -117,50 +138,6 @@ $5 *u* -> work in current dir
     # Match extensions to the equivalent ffmpeg format names.
     case "$FMT" in
         'm4a') FMT=mp4 ;;
-    esac
-
-    [ -e "$IN" ] || { printf "%s\n" 'Resolution error. (ENOENT)'; exit 1; }
-
-    # require at least either of $IN2 or $IN3
-    [ "$IN2" ] || [ "$IN3" ] || {
-        printf "%s\n" 'No second input specified.'; exit 2
-    }
-
-    if [ "$IN2" ]; then
-        [ -e "$IN2" ] || { printf "%s\n" 'Bad second input. (ENOENT)'; exit 2; }
-        [ ! -d "$IN2" ] || { printf "%s\n" 'Bad second input. (EISDIR)'; exit 2; }
-
-        IN2="$(realpath -- "$IN2" && printf "%s" .)"
-        IN2="${IN2%?.}"
-
-        [ -e "$IN2" ] || { printf "%s\n" 'Resolution error. (ENOENT)'; exit 1; }
-    fi
-
-    if [ "$IN3" ]; then
-        [ -e "$IN3" ] || { printf "%s\n" 'Bad third input. (ENOENT)'; exit 2; }
-        [ ! -d "$IN3" ] || { printf "%s\n" 'Bad third input. (EISDIR)'; exit 2; }
-
-        IN3="$(realpath -- "$IN3" && printf "%s" .)"
-        IN3="${IN3%?.}"
-
-        [ -e "$IN3" ] || { printf "%s\n" 'Resolution error. (ENOENT)'; exit 1; }
-    fi
-
-    case "${IN##*.}.${IN2##*.}" in
-        'm4a.mp4')
-            printf "%s" 'I think we should swap $1/$2, honey? [Y/n] '
-
-            read -r _action; [ "$_action" ] || _action=Y
-            case "$_action" in
-                [Yy]*)
-                    set -- "$IN2" "$IN" "${IN2%/*}"
-
-                    IN="$1"
-                    IN2="$2"
-                    DIR="$3"
-                ;;
-            esac
-        ;;
     esac
 
     # guarantee we are in our custom empty dir
@@ -177,12 +154,17 @@ $5 *u* -> work in current dir
     esac
 
     # after these options, only output options shall follow.
-    set -- "$@" '-i' "$IN"
+    if [ "$IN" ]; then
+        set -- "$@" '-i' "$IN"
+    fi
     if [ "$IN2" ]; then
         set -- "$@" '-i' "$IN2"
     fi
     if [ "$IN3" ]; then
         set -- "$@" '-i' "$IN3"
+    fi
+    if [ "$IN4" ]; then
+        set -- "$@" '-i' "$IN4"
     fi
 
     set -- "$@" '-c' 'copy'
@@ -193,6 +175,10 @@ $5 *u* -> work in current dir
     fi
     if [ "$IN3" ]; then
         set -- "$@" '-map' '2'
+    fi
+    if [ "$IN4" ]; then
+        set -- "$@" '-map' '1'
+        set -- "$@" '-disposition:1' 'attached_pic'
     fi
     set -- "$@" '-map_metadata' '0'
     # warning is normal due to global (but intended) `-c copy`
