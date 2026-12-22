@@ -145,9 +145,9 @@ $4 *z* -> use youtube-dl
     esac
 
     if [ "$s" = 0 ]; then
-        ffmpeg_merge "$ODIR"/.yt_v/* "$ODIR"/.yt_a/* '' '' "$1"
+        ffmpeg_merge "$ODIR"/.yt_v/* "$ODIR"/.yt_a/* '' '' '' "$1"
     else
-        ffmpeg_merge "$ODIR"/.yt_v/* "$ODIR"/.yt_a/* "$ODIR"/.yt_s/* '' s"$1"
+        ffmpeg_merge "$ODIR"/.yt_v/* "$ODIR"/.yt_a/* "$ODIR"/.yt_s/* '' '' s"$1"
     fi
 
     # from now on guarantee $FILE is just the filename as we are in our dir
