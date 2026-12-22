@@ -46,19 +46,22 @@ $6 *u* -> work in current dir
     # $DIR/$PWD is intentionally not resolved so far; can be logical.
     DIR="${PWD%/}" && [ -e "$DIR" ] || DIR=/
 
+    # $_ODIR so as to not remove the real $ODIR on err handling
     case "$OPTS" in
-        *u*) ODIR="$DIR"/.ffmpeg_merge ;;
-        *) ODIR="${TMPDIR:-/tmp}"/.ffmpeg_merge ;;
+        *u*) _ODIR="$DIR"/.ffmpeg_merge ;;
+        *) _ODIR="${TMPDIR:-/tmp}"/.ffmpeg_merge ;;
     esac
 
-    if [ -e "$ODIR" ]; then
-        printf "%s" "Sweetie, '$ODIR' already exists... Shall I delete it? [y/N] "
+    if [ -e "$_ODIR" ]; then
+        printf "%s" "Sweetie, '$_ODIR' already exists... Shall I delete it? [y/N] "
 
         read -r _action; [ "$_action" ] || _action=N
         case "$_action" in
-            [Yy]*) ;;
+            [Yy]*) ODIR="$_ODIR" ;;
             *) printf "%s\n" 'Sweetheart... wise choice! Deal with it.'; exit 1 ;;
         esac
+    else
+        ODIR="$_ODIR"
     fi
 
     # assert args combo is supported
