@@ -11,24 +11,29 @@ yt_a() (
 $1 -> url
 $2 -> fname
 $3 -> cookies.txt path
-$4 *0* -> `--format bestaudio[format_id~=^140][language^=en]`, yt-dlp only
-$4 *b* -> `--format bestaudio`
-$4 *f* -> dont recognize/append extension, fname is fully authoritative
-$4 *m* -> dont use `--mtime`
-$4 *n* -> `--fixup warn`
-$4 *t* -> `--no-part --no-cache-dir`, no cleanup/move (only on success)
-$4 *u* -> download in current dir
-$4 *v* -> `--verbose`
-$4 *y* -> use yt-dlp
-$4 *z* -> use youtube-dl
+$4 -> artwork utility
+$5 *0* -> `--format bestaudio[format_id~=^140][language^=en]`, yt-dlp only
+$5 *b* -> `--format bestaudio`
+$5 *f* -> dont recognize/append extension, fname is fully authoritative
+$5 *m* -> dont use `--mtime`
+$5 *n* -> `--fixup warn`
+$5 *t* -> `--no-part --no-cache-dir`, no cleanup/move (only on success)
+$5 *u* -> download in current dir
+$5 *v* -> `--verbose`
+$5 *y* -> use yt-dlp
+$5 *z* -> use youtube-dl
 '
 
-            rm -rf "$ODIR"
+            if [ "$ART_UTIL_PID" ]; then
+                kill "$ART_UTIL_PID" || :
+            fi
+
+            rm -rf "$ODIR" "$ODIR2"
         fi
 
         case "$OPTS" in
             *t*) : ;;
-            *) rm -rf "$ODIR" ;;
+            *) rm -rf "$ODIR" "$ODIR2" ;;
         esac
 
         exit "$1"
@@ -73,19 +78,27 @@ $4 *z* -> use youtube-dl
     set -e
     LC_ALL=C; export LC_ALL
     _destroy_cookies=
-    ODIR=
+    ODIR=; ODIR2=
+    ART_UTIL_PID=
     trap "err \$?" INT TERM EXIT
 
     URL="$1"
     FNAME="$2"
     COOKIES="$3"
-    OPTS="$4"
+    # A custom utility that downloads the artwork in the current directory.
+    # Because apparently neither yt-dlp nor youtube-dl can be bothered to
+    # implement this functionality.
+    #
+    # yt_a will only pass it the URL.
+    ART_UTIL="$4"
+    OPTS="$5"
     DIR="$PWD"
     FILE=
 
+    # $_ODIR so as to not remove the real $ODIR on err handling
     case "$OPTS" in
-        *u*) _ODIR="$DIR"/.yt_a ;;
-        *) _ODIR="${TMPDIR:-/tmp}"/.yt_a ;;
+        *u*) _ODIR="$DIR"/.yt_a; _ODIR2="$DIR"/.yt_a_2 ;;
+        *) _ODIR="${TMPDIR:-/tmp}"/.yt_a; _ODIR2="${TMPDIR:-/tmp}"/.yt_a_2 ;;
     esac
 
     if [ -e "$_ODIR" ]; then
@@ -99,6 +112,17 @@ $4 *z* -> use youtube-dl
     else
         ODIR="$_ODIR"
     fi
+    if [ -e "$_ODIR2" ]; then
+        printf "%s" "Sweetie, '$_ODIR2' already exists... Shall I delete it? [y/N] "
+
+        read -r _action; [ "$_action" ] || _action=N
+        case "$_action" in
+            [Yy]*) ODIR2="$_ODIR2" ;;
+            *) printf "%s\n" 'Sweetheart... wise choice! Deal with it.'; exit 1 ;;
+        esac
+    else
+        ODIR2="$_ODIR2"
+    fi
 
     [ "$URL" ] || { printf "%s\n" 'No URL specified.'; exit 2; }
     if [ "$COOKIES" ]; then
@@ -109,9 +133,21 @@ $4 *z* -> use youtube-dl
 
     # guarantee we are in our custom empty dir
     # otherwise globbing cannot be trusted
-    rm -rf "$ODIR"
-    mkdir "$ODIR"
+    rm -rf "$ODIR" "$ODIR2"
+    mkdir "$ODIR" "$ODIR2"
     cd "$ODIR"
+
+    # ensure ffmpeg_merge respects working in our dir by pointing $TMPDIR to
+    # $ODIR (it shall support $TMPDIR)
+    export TMPDIR="$ODIR"
+
+    if [ "$ART_UTIL" ]; then
+        (
+            cd "$ODIR2"
+            "$ART_UTIL" "$URL" < /dev/null
+        ) > "$ODIR2/.log" 2>&1 &
+        ART_UTIL_PID=$!
+    fi
 
     # scan for cookies.txt file
     if [ ! "$COOKIES" ]; then while :; do
@@ -196,6 +232,32 @@ $4 *z* -> use youtube-dl
 
     "$@"
 
+    if [ "$ART_UTIL_PID" ]; then
+        _rc=0
+        wait "$ART_UTIL_PID" || _rc=$?
+        printf "%s\n" 'Artwork utility output: {'
+        case "$_rc" in
+            0) cat "$ODIR2/.log" ;;
+            *) cat "$ODIR2/.log" >&2; printf "%s\n" '}'; exit "$_rc" ;;
+        esac
+        printf "%s\n" '}'
+        rm -f "$ODIR2/.log"
+    fi
+
+    if [ "$ART_UTIL" ]; then
+        # construct $OPTS as $1 for ffmpeg_merge
+        case "$OPTS" in
+            *u*) set -- tu ;;
+            *) set -- t ;;
+        esac
+
+        fglob "$ODIR2" ART || exit "$?"
+        fglob . SND || exit "$?"
+        ffmpeg_merge '' "$SND" '' "$ODIR2/$ART" '' "$1"
+
+        cd "$ODIR"/.ffmpeg_merge
+    fi
+
     # from now on guarantee $FILE is just the filename as we are in our dir
     # simplifies operations
     fglob . FILE || exit "$?"
@@ -228,7 +290,7 @@ $4 *z* -> use youtube-dl
         *t*)
             printf "%b%s%b %b%s%b\n" \
                 '\033[1;32m' 'FILE:' '\033[0m' \
-                '\033[1;37m' "$ODIR"/"$FILE" '\033[0m'
+                '\033[1;37m' "$PWD"/"$FILE" '\033[0m'
         ;;
         *)
             # guaranteed move, no need for guard
