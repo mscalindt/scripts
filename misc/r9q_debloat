@@ -8,7 +8,7 @@
 #
 # Only preserves the ability to use Google login and gives no guarantees for
 # anything else. Notable breakage:
-# - Most/all Samsung essential smartphone apps, such as 'Phone'.
+# - Most/all Samsung essential smartphone apps.
 # - Most Samsung functions, such as any Knox-related ones.
 # - (Maybe) Samsung account/login.
 # - Some diagnostics and stock diagnostic apps/menus.
@@ -819,7 +819,8 @@ main_android_16() {
     pkg_rm com.samsung.android.coldwalletservice # Samsung Blockchain Keystore
     pkg_rm com.samsung.android.container # com.samsung.android.container
     pkg_rm com.samsung.android.da.daagent # Dual Messenger
-    pkg_rm com.samsung.android.dialer # Phone
+    # needed for Wi-Fi Calling
+    #pkg_rm com.samsung.android.dialer # Phone
     pkg_rm com.samsung.android.dkey # Samsung Wallet Digital Key
     pkg_rm com.samsung.android.dqagent # DQA
     pkg_rm com.samsung.android.dsms # Dsms
@@ -919,7 +920,6 @@ main_android_16() {
     pkg_rm com.samsung.oda.service # SamsungOdaService
     pkg_rm com.samsung.safetyinformation # Safety Information
     pkg_rm com.samsung.sait.sohservice # SoHService
-    pkg_rm com.samsung.sec.android.application.csc # CSC
     pkg_rm com.samsung.storyservice # StoryService
     pkg_rm com.sec.android.RilServiceModeApp # Service mode RIL
     pkg_rm com.sec.android.app.billing # Samsung Checkout
@@ -968,7 +968,8 @@ main_android_16() {
     pkg_rm com.sec.modem.settings # SilentLogging
     pkg_rm com.sec.phone # com.sec.phone
     pkg_rm com.sec.spp.push # Samsung Push Service
-    pkg_rm com.sec.sve # Samsung Call Media
+    # needed for Wi-Fi Calling
+    #pkg_rm com.sec.sve # Samsung Call Media
     pkg_rm com.sec.vsim.ericssonnsds.webapp # NSDSWebApp
     pkg_rm com.sem.factoryapp # SEMFactoryApp
     pkg_rm com.skms.android.agent # SKMSAgentService
