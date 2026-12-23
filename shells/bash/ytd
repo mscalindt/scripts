@@ -141,7 +141,7 @@ $4 *z* -> use youtube-dl
     export TMPDIR="$ODIR"
 
     # download audio first to prematurely discover any problems
-    yt_a "$URL" '' "$COOKIES" t"$OPTS"
+    yt_a "$URL" '' "$COOKIES" '' t"$OPTS"
     yt_v "$URL" '' "$COOKIES" t"$OPTS"
     case "$OPTS" in
         *x*)
