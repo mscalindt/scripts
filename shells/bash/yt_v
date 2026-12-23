@@ -38,6 +38,42 @@ $4 *z* -> use youtube-dl
         exit "$1"
     }
 
+    # glob a single file object in a dir into a variable, handling `.` prefix
+    # $1 = directory
+    # $2 = var name
+    fglob() {
+        # assert input
+        [ -d "$1" ] || { echo 'input error'; exit 255; }
+        case "${2:-0}" in
+            [0-9]*) echo 'input error'; exit 255 ;;
+            *[!0-9A-Za-z_]*) echo 'input error'; exit 255 ;;
+        esac
+        _varname="$2"
+
+        cd "$1"
+
+        set -- *
+        if [ ! -e "$1" ]; then
+            set -- .*; while [ "$1" ]; do case "$1" in
+                '.' | '..') shift ;;
+                *) break ;;
+            esac; done
+        fi
+        if [ "$#" -ne 1 ]; then
+            printf "%s\n" "fglob: Globbed $# objects" >&2
+        fi
+        if [ ! -e "$1" ]; then
+            cd "$OLDPWD"
+            printf "%s\n" 'File glob failed. (ENOENT)'; return 1
+        fi
+        if [ -d "$1" ]; then
+            cd "$OLDPWD"
+            printf "%s\n" 'File glob failed. (EISDIR)'; return 1
+        fi
+        cd "$OLDPWD"
+        eval "$_varname=\"\$1\""
+    }
+
     set -e
     LC_ALL=C; export LC_ALL
     _destroy_cookies=
@@ -221,16 +257,7 @@ $4 *z* -> use youtube-dl
 
     # from now on guarantee $FILE is just the filename as we are in our dir
     # simplifies operations
-    set -- *
-    FILE="$1"
-    if [ ! -e "$FILE" ]; then
-        set -- .*; while [ "$1" ]; do case "$1" in
-            '.' | '..') shift ;;
-            *) FILE="$1" && break ;;
-        esac; done
-    fi
-    [ -e "$FILE" ] || { printf "%s\n" 'File glob failed. (ENOENT)'; exit 1; }
-    [ ! -d "$FILE" ] || { printf "%s\n" 'File glob failed. (EISDIR)'; exit 1; }
+    fglob . FILE || exit "$?"
 
     # rename in our dir
     # if $FILE has extension, append it to $FNAME
