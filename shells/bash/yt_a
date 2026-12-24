@@ -234,6 +234,7 @@ $5 *z* -> use youtube-dl
 
     if [ "$ART_UTIL_PID" ]; then
         _rc=0
+        printf "%s\n" "Waiting the artwork utility ($ART_UTIL; $ODIR2/.log) ..."
         wait "$ART_UTIL_PID" || _rc=$?
         printf "%s\n" 'Artwork utility output: {'
         case "$_rc" in
